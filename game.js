@@ -585,12 +585,12 @@ function rankCleanName(value){return typeof value==='string'?value.trim().replac
 const REPORT_METRICS=['damage','kills','boss','support','control','economy'];
 const REPORT_LABELS={damage:'최강의 공격수',kills:'최다 처치',boss:'보스 슬레이어',support:'헌신의 수호자',control:'전장의 지배자',economy:'전장의 재력가'};
 const REPORT_WEIGHT={damage:35,kills:15,boss:15,support:15,control:15,economy:5};
-const PUBLIC_RANK_SHARING=false;
+const PUBLIC_RANK_SHARING=true;
 const RANK_PUBLIC_DISABLED_TEXT='이 공개 버전에서는 온라인 공유를 사용하지 않습니다. 개인 랭킹은 정상적으로 저장됩니다.';
 function initRankRecord(record){
  const old=record?.rankings,boards=rankBoards();
  if(old?.version===RANK_VERSION)for(const key of Object.keys(boards)){const dedup=new Map();for(const r of Array.isArray(old.boards?.[key])?old.boards[key].slice(0,200):[])if(rankValid(r)&&rankKey(r.map,r.mode)===key){const clean={id:r.id,version:r.version,map:r.map,mode:r.mode,waves:r.waves,kills:r.kills,hp:r.hp,score:r.score,timeMs:r.timeMs,at:r.at,title:TITLE_BY_ID[r.title]?.id||'',report:cleanBattleReport(r.report)};if(!dedup.has(r.id)||rankCompare(clean,dedup.get(r.id))<0)dedup.set(r.id,clean)}boards[key]=[...dedup.values()].sort(rankCompare).slice(0,RANK_LIMIT)}
- const token=PUBLIC_RANK_SHARING&&typeof old?.token==='string'&&/^[A-Za-z0-9_-]{32,100}$/.test(old.token)?old.token:'';
+ const token=PUBLIC_RANK_SHARING&&typeof old?.token==='string'&&/^[A-Za-z0-9_-]{20,128}$/.test(old.token)?old.token:'';
  save.rankings={version:RANK_VERSION,boards,nickname:rankCleanName(old?.nickname)||'익명 수호자',token,onlineEnabled:!!token&&old?.onlineEnabled===true,profileHero:Object.hasOwn(HEROES,old?.profileHero)?old.profileHero:'eloa',profileSkin:SKIN_NAME_TYPES.includes(old?.profileSkin)?old.profileSkin:'basic'};
 }
 let rankIdentityGeneration=0,rankSequence=0,rankingScope='personal',rankingMap='meadow',rankingMode='normal',rankOnlineStatus='',rankOnlineRows=[],rankOnlineQuery=0,rankOnlineKey='',rankOnlineBusy=false,rankConnectBusy=false;
@@ -605,10 +605,8 @@ function rankCapture(){const r=rankMakeRecord();if(!r)return null;rankRun().snap
 function rankServiceAvailable(){return PUBLIC_RANK_SHARING&&typeof fetch==='function'&&typeof location!=='undefined'&&['http:','https:'].includes(location.protocol)}
 async function rankApi(path,body=null,token=save.rankings.token){
  if(!rankServiceAvailable())throw Error(RANK_PUBLIC_DISABLED_TEXT);
- const headers={};if(body!==null)headers['Content-Type']='application/json';if(token)headers.Authorization='Bearer '+token;
- const res=await fetch('/api/lumen-rankings/'+path,{method:body!==null?'POST':'GET',headers,...(body!==null?{body:JSON.stringify(body)}:{})});
- let data;try{data=await res.json()}catch(e){throw Error('랭킹 서버에 연결할 수 없습니다.')}
- if(!res.ok){const error=Error(data.error||'랭킹 서버 오류');error.status=res.status;throw error}return data;
+ const firebase=await import('./firebase-ranking.js');
+ return firebase.request(path,body,token,save.rankings.nickname);
 }
 async function rankConnect(){
  if(!rankServiceAvailable()){rankOnlineStatus=RANK_PUBLIC_DISABLED_TEXT;renderRankings(false);return}if(rankConnectBusy)return;

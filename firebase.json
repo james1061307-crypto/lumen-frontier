@@ -1,0 +1,19 @@
+{
+  "hosting": {
+    "site": "lumen-frontier",
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "firestore.indexes.json",
+      "firestore.rules",
+      "**/.*",
+      "**/node_modules/**",
+      "verification/**",
+      "README.md",
+      "firebase-debug.log"
+    ]
+  },
+  "firestore": {
+    "indexes": "firestore.indexes.json"
+  }
+}
