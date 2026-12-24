@@ -2530,7 +2530,7 @@ function navigateBack(){
  }finally{navRestoring=false;updateNavBack()}
 }
 const heroKeys=Object.keys(HEROES);
-function navActive(view){if(document.documentElement?.classList?.contains('mobile-landscape')||document.documentElement?.classList?.contains('mobile-portrait'))window.scrollTo?.(0,0);if(['archive','hero','monster','collection'].includes(view))view='collection';if(view==='titles')view='achievements';for(const [id,v] of [['navHome','home'],['navMaps','maps'],['navShop','shop'],['navPractice','practice'],['navHeroes','hero'],['navMonsters','monster'],['navCollection','collection'],['navAchievements','achievements'],['navRankings','rankings'],['navBattle','battle']]){$(id).classList.toggle('nav-active',view===v);$(id).setAttribute('aria-pressed',String(view===v))}syncBattleResumeControls();updateNavBack()}
+function navActive(view){if(document.documentElement?.classList?.contains('mobile-landscape')||document.documentElement?.classList?.contains('mobile-portrait'))window.scrollTo?.(0,0);if(['archive','hero','monster','collection'].includes(view))view='collection';if(view==='titles')view='achievements';for(const [id,v] of [['navHome','home'],['navMaps','maps'],['navShop','shop'],['navPractice','practice'],['navHeroes','hero'],['navMonsters','monster'],['navCollection','collection'],['navAchievements','achievements'],['navRankings','rankings'],['navBattle','battle']]){$(id).classList.toggle('nav-active',view===v);$(id).setAttribute('aria-pressed',String(view===v))}syncBattleResumeControls();updateNavBack();lf61SyncMenu()}
 function setArt(el,src,alt){if(el.dataset.artSource!==alt){el.src=src;el.alt=alt;el.dataset.artSource=alt}}
 function openHub(view='home'){
  if(!['home','hero','monster','shop','practice','collection','achievements','rankings','titles','archive','notices','guide','profile'].includes(view))return;
@@ -3731,8 +3731,9 @@ function mobileFitBoard(){
  if(area&&area.clientWidth>0&&area.clientHeight>0)board.style.setProperty?.('--mobile-board-width',Math.floor(Math.min(area.clientWidth,area.clientHeight*1.5))+'px');
 }
 function mobileSyncUI(){
+ const speed=$('lfMobileSpeed');speed.textContent=state.speed+'×';speed.setAttribute('aria-label','게임 배속 '+state.speed+'배, 누르면 '+(state.speed%3+1)+'배');
  if(!mobileLandscape)return;
- $('mobileCancelPlace').disabled=!(placing||drag);const speed=$('lfMobileSpeed');speed.textContent=state.speed+'×';speed.setAttribute('aria-label','게임 배속 '+state.speed+'배, 누르면 '+(state.speed%3+1)+'배');
+ $('mobileCancelPlace').disabled=!(placing||drag);
  const stage=gameMode==='tutorial'?tutorialStage():null,key=stage?stage.step+':'+(stage.target||''):'';
  if(key!==mobileLastTutorial){mobileLastTutorial=key;if(stage?.target==='buyBtn')mobileSetPanel('purchase');else if(stage?.target==='upgradeBtn')mobileSetPanel('unit')}
  // Mobile guide is always present whenever Eloa is actively speaking.
@@ -3819,6 +3820,79 @@ function initMobileLayout(){
  window.visualViewport?.addEventListener?.('resize',mobileScheduleResize);
  if(typeof ResizeObserver==='function'){const area=document.querySelector?.('#battleLayout .battle');if(area)new ResizeObserver(mobileFitBoard).observe(area)}
  mobileApplyLayout();
+}
+
+// v0.61: desktop groups delegate to existing game actions; mobile navigation is unchanged.
+function lf61SyncMenu(){
+ const archive=$('lf61Archive'),records=$('lf61Records'),more=$('lf61More');
+ if(!archive||!records||!more)return;
+ const active=id=>$(id).getAttribute('aria-pressed')==='true';
+ archive.classList.toggle('lf61-current',active('navCollection')&&hubView!=='collection');
+ records.classList.toggle('lf61-current',active('navAchievements')||active('navRankings')||(active('navCollection')&&hubView==='collection'));
+ const rewards=['navCollection','navAchievements'].some(id=>$(id).classList.contains('collection-nav-pending'));
+ $('lf61RecordsMark').hidden=!rewards;
+ records.setAttribute('aria-label',rewards?'기록, 받을 수 있는 수집·업적 보상 있음':'기록');
+ const noticeCount=$('noticeBadge').textContent.trim();
+ $('lf61MoreMark').hidden=!noticeCount;
+ more.setAttribute('aria-label',noticeCount?'전체 메뉴, 읽지 않은 공지 '+noticeCount+'개':'전체 메뉴');
+ $('lf61Sound').textContent=save.muted?'♪ 소리 켜기':'♪ 소리 끄기';
+ $('lf61Notice').textContent=noticeCount?'✉ 공지사항 ('+noticeCount+')':'✉ 공지사항';
+ // v0.62: the same status indicators also follow the grouped lobby controls.
+ const lobbyRecords=$('lf62LobbyRecords'),lobbyMore=$('lf62LobbyMore');
+ $('lf62LobbyRecordsBadge').hidden=!rewards;
+ $('lf62LobbyRecordsBadge').textContent=rewards?'◆':'';
+ lobbyRecords.setAttribute('aria-label',rewards?'기록, 수령 가능한 보상 있음':'기록');
+ $('lf62LobbyMoreBadge').hidden=!noticeCount;
+ $('lf62LobbyMoreBadge').textContent=noticeCount;
+ lobbyMore.setAttribute('aria-label',noticeCount?'전체 메뉴, 읽지 않은 공지 '+noticeCount+'개':'전체 메뉴');
+ $('lf62LobbyNotice').textContent=noticeCount?'✉ 공지사항 ('+noticeCount+')':'✉ 공지사항';
+ $('lf62LobbySound').textContent=save.muted?'♪ 소리 켜기':'♪ 소리 끄기';
+ $('lf62LobbyEnding').hidden=$('homeEnding').hidden;
+}
+function lf61Close(restore=false){
+ for(const box of document.querySelectorAll('.lf61-group')){
+  const trigger=box.querySelector('.lf61-trigger'),panel=box.querySelector('.lf61-panel');
+  if(panel.hidden)continue;
+  panel.hidden=true;trigger.setAttribute('aria-expanded','false');
+  if(restore&&trigger.getClientRects().length)trigger.focus({preventScroll:true});
+ }
+}
+function lf61Init(){
+ const desktop=()=>!document.documentElement.matches('.mobile-landscape,.mobile-portrait');
+ for(const box of document.querySelectorAll('.lf61-group')){
+  const trigger=box.querySelector('.lf61-trigger'),panel=box.querySelector('.lf61-panel');
+  trigger.onclick=()=>{
+   if(!desktop())return;
+   const open=panel.hidden;lf61Close(false);
+   if(open){lf61SyncMenu();panel.hidden=false;trigger.setAttribute('aria-expanded','true');}
+  };
+  panel.addEventListener('click',e=>{
+   const button=e.target.closest('button[data-lf61-action]');if(!button||button.disabled||!desktop())return;
+   const action=button.dataset.lf61Action;
+   lf61Close(true);
+   if(action==='guardianRewards')openCollection('skin');
+   else if(action==='monsterRewards')openCollection('monster');
+   else {const target=$(action);if(target&&!target.disabled){e.stopPropagation();target.click();}}
+   lf61SyncMenu();
+  });
+ }
+ document.addEventListener('pointerdown',e=>{if(!e.target.closest('.lf61-group'))lf61Close(false)},true);
+ document.addEventListener('focusin',e=>{if(!e.target.closest('.lf61-group'))lf61Close(false)});
+ document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&document.querySelector('.lf61-panel:not([hidden])')){
+   e.preventDefault();e.stopImmediatePropagation();lf61Close(true);
+  }
+ },true);
+ window.addEventListener('popstate',()=>lf61Close(false));
+ window.addEventListener('resize',()=>lf61Close(false));
+ if(typeof MutationObserver==='function'){
+  const observer=new MutationObserver(()=>lf61SyncMenu());
+  for(const id of ['navCollection','navAchievements','navRankings','soundBtn'])observer.observe($(id),{attributes:true,attributeFilter:['class','aria-pressed']});
+  observer.observe($('noticeBadge'),{childList:true,characterData:true,subtree:true});
+  observer.observe($('homeEnding'),{attributes:true,attributeFilter:['hidden']});
+  new MutationObserver(()=>{if(!desktop())lf61Close(false)}).observe(document.documentElement,{attributes:true,attributeFilter:['class']});
+ }
+ lf61SyncMenu();
 }
 
 // Same-document browser history. Entries refer to sessions; they never restore stale combat objects.
@@ -4057,4 +4131,4 @@ function initV036(){
  $('profileHero').onchange=()=>profileChange('hero',$('profileHero').value);$('profileSkin').onchange=()=>profileChange('skin',$('profileSkin').value);$('profileTitle').onchange=()=>profileChange('title',$('profileTitle').value);
 }
 
-initGameLoading();initCampaignEnding();initResultMvp();initHub();initShop();initPractice();initCollectionUI();initAchievementsUI();initRankingUI();initV034();initV035();initV036();$('menuHome').onclick=()=>openHub('home');$('rankBackupExport').onclick=downloadProgressBackup;$('rankBackupImport').onclick=()=>$('rankBackupFile').click();$('rankBackupFile').onchange=()=>{const f=$('rankBackupFile').files[0];$('rankBackupFile').value='';importProgressFile(f)};buildStatusLegend();reset();checkpointReady=true;restoreBattleCheckpoint();selectedMapId=MAP.id;selectedMode=gameMode;applyPrefsToRuntime();openHub('home');initMobileLayout();initGameHistory();window.__lfBootPrepared=true;const bootRun=showGameLoading('boot');trackGameLoading(bootRun,bootLoadingImages());requestAnimationFrame(frame);
+initGameLoading();initCampaignEnding();initResultMvp();initHub();initShop();initPractice();initCollectionUI();initAchievementsUI();initRankingUI();initV034();initV035();initV036();$('menuHome').onclick=()=>openHub('home');$('rankBackupExport').onclick=downloadProgressBackup;$('rankBackupImport').onclick=()=>$('rankBackupFile').click();$('rankBackupFile').onchange=()=>{const f=$('rankBackupFile').files[0];$('rankBackupFile').value='';importProgressFile(f)};buildStatusLegend();reset();checkpointReady=true;restoreBattleCheckpoint();selectedMapId=MAP.id;selectedMode=gameMode;applyPrefsToRuntime();openHub('home');initMobileLayout();lf61Init();initGameHistory();window.__lfBootPrepared=true;const bootRun=showGameLoading('boot');trackGameLoading(bootRun,bootLoadingImages());requestAnimationFrame(frame);
