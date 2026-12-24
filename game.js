@@ -1038,7 +1038,7 @@ function renderMapMenu(){
  const m=MAPS.find(v=>v.id===selectedMapId)||MAPS[0],endless=selectedMode==='endless',key=m.id+':'+selectedMode+':'+save.crystals+':'+MAPS.map(v=>save.mapStars[v.id]+':'+save.endlessBest[v.id]).join(',');
  if(key===menuUIKey)return;menuUIKey=key;
  $('menuTotalStars').textContent=totalStars()+' / 18';$('menuCrystals').textContent=save.crystals.toLocaleString();
- const cards=$('menuMapCards');cards.replaceChildren();
+ const cards=$('menuMapCards'),oldScroll=cards.scrollLeft;cards.replaceChildren();
  for(const [i,v] of MAPS.entries()){
   const card=document.createElement('button');card.type='button';card.className='menu-map-card'+(v===m?' active':'');card.setAttribute('aria-pressed',String(v===m));
   const art=document.createElement('img');art.className='menu-art menu-card-art';art.src=MAP_PREVIEWS[v.id];art.alt=v.name+' 실제 전장 미리보기';art.width=900;art.height=600;art.decoding='async';
@@ -1049,6 +1049,7 @@ function renderMapMenu(){
   const w=document.createElement('span');w.className='menu-small';w.textContent=(endless?'무한':v.waves+' 웨이브')+' · '+ROUTE_CONFIG[v.id].paths.length+' 경로';
   const stars=document.createElement('span');stars.className='menu-card-stars';stars.textContent=endless?'최고 '+save.endlessBest[v.id]+'W':starsText(v);copy.append(idx,title,diff,w,stars);card.append(art,copy);card.onclick=()=>chooseMapCard(v.id);cards.append(card);
  }
+ if(mobileLandscape){cards.scrollLeft=oldScroll;const a=cards.querySelector('.active');if(a){const r=a.getBoundingClientRect(),c=cards.getBoundingClientRect();if(r.left<c.left)cards.scrollLeft+=r.left-c.left;else if(r.right>c.right)cards.scrollLeft+=r.right-c.right}}
  $('menuDetailArt').src=MAP_PREVIEWS[m.id];$('menuDetailArt').alt=m.name+' 실제 전장과 이동 경로';
  $('menuMapNumber').textContent='MAP '+String(MAPS.indexOf(m)+1).padStart(2,'0');$('menuMapName').textContent=m.name;$('menuDescription').textContent=ROUTE_CONFIG[m.id].description;
  $('menuDifficulty').textContent=m.difficulty;$('menuWaves').textContent=endless?'제한 없음':m.waves+' 웨이브';$('menuHP').textContent=m.maxHP;$('menuCapacity').textContent=m.maxTowers+'명';$('menuRoutes').textContent=ROUTE_CONFIG[m.id].paths.length+'갈래';$('menuStars').textContent=endless?save.endlessBest[m.id]+' 웨이브':starsText(m);
@@ -2430,6 +2431,7 @@ function finishDrag(e){
  }else if(d.kind==='move'){
   if(active){e.preventDefault();if(inside&&previewPoint)moveTower(d.towerId,previewPoint.x,previewPoint.y);else showToast('이동 취소 · 기존 위치를 유지합니다.')}
   else selected=d.towerId;
+  if(mobileLandscape)mobileSetPanel('unit');
  }else if(d.kind==='clickPlace'){
   if(inside&&previewPoint){pointer=previewPoint;deploy(previewPoint.x,previewPoint.y,d.heroKind)}else showToast('배치할 위치를 다시 선택하세요.');
  }
@@ -2441,7 +2443,7 @@ canvas.addEventListener('pointerdown',e=>{
  if(e.button!==0||e.isPrimary===false||!battleAvailable()||drag)return;
  e.preventDefault();hideStatusTip();unlockAudio();pointer=pickCoords(e);
  if(placing)startDrag(e,'clickPlace',canvas,null,placingKind);
- else{const t=towerAt(pointer);selected=t?.id??null;if(t){startDrag(e,'move',canvas,t);if(mobileLandscape)mobileSetPanel('unit')}syncUI()}
+ else{const t=towerAt(pointer);selected=t?.id??null;if(t){startDrag(e,'move',canvas,t)}syncUI()}
  renderDirty=true;
 });
 for(const [kind,id] of Object.entries(PURCHASE_IDS)){
@@ -2528,7 +2530,7 @@ function navigateBack(){
  }finally{navRestoring=false;updateNavBack()}
 }
 const heroKeys=Object.keys(HEROES);
-function navActive(view){if(['archive','hero','monster','collection'].includes(view))view='collection';if(view==='titles')view='achievements';for(const [id,v] of [['navHome','home'],['navMaps','maps'],['navShop','shop'],['navPractice','practice'],['navHeroes','hero'],['navMonsters','monster'],['navCollection','collection'],['navAchievements','achievements'],['navRankings','rankings'],['navBattle','battle']]){$(id).classList.toggle('nav-active',view===v);$(id).setAttribute('aria-pressed',String(view===v))}syncBattleResumeControls();updateNavBack()}
+function navActive(view){if(document.documentElement?.classList?.contains('mobile-landscape')||document.documentElement?.classList?.contains('mobile-portrait'))window.scrollTo?.(0,0);if(['archive','hero','monster','collection'].includes(view))view='collection';if(view==='titles')view='achievements';for(const [id,v] of [['navHome','home'],['navMaps','maps'],['navShop','shop'],['navPractice','practice'],['navHeroes','hero'],['navMonsters','monster'],['navCollection','collection'],['navAchievements','achievements'],['navRankings','rankings'],['navBattle','battle']]){$(id).classList.toggle('nav-active',view===v);$(id).setAttribute('aria-pressed',String(view===v))}syncBattleResumeControls();updateNavBack()}
 function setArt(el,src,alt){if(el.dataset.artSource!==alt){el.src=src;el.alt=alt;el.dataset.artSource=alt}}
 function openHub(view='home'){
  if(!['home','hero','monster','shop','practice','collection','achievements','rankings','titles','archive','notices','guide','profile'].includes(view))return;
@@ -3594,6 +3596,7 @@ function fxAllowed(f){if(f.type==='damageText')return prefs().showDamage;if(pref
 function visualHeroPose(t,at){if(prefs().heroMotion)return rigPose(t,at);return rigPose({...t,action:null,interruptStart:null,interruptUntil:0,sheetUpgradeStart:null},0)}
 function addDamageNumber(e,amount){if(!prefs().showDamage||!['normal','endless','sandbox','tutorial'].includes(state.mode)||amount<=0||state.fx.length>330)return;const old=state.fx.findLast?.(f=>f.type==='damageText'&&f.enemyId===e.id&&f.life>.35);if(old){old.value+=amount;return}addFX({type:'damageText',enemyId:e.id,x:e.x,y:e.y-(TIER[e.type]?.size||74)*.85,color:'#ffdf9a',value:amount,life:.62})}
 const NOTICE_ENTRIES=[
+ {id:'v057',type:'update',date:'2026-12-24',title:'v0.57 · 모바일 UI 개선',body:'모바일 가로 화면의 전체 메뉴, 전장 선택, 배속 전환과 수호자 관리 패널을 개선했습니다. PC 화면과 기존 저장 기록은 유지됩니다.'},
  {id:'v055',type:'update',date:'2026-12-24',title:'v0.55 · 모바일 가로 화면 및 브라우저 이동',body:'가로 화면에서 전장과 수호자 구매·강화·전장 정보 패널을 편하게 조작할 수 있습니다. 브라우저 뒤로/앞으로 가기와 모바일 시스템 뒤로 가기를 게임 화면과 연동하고 전투 복귀를 보호합니다.'},
  {id:'v054',type:'update',date:'2026-12-24',title:'v0.54 · 여섯 경계의 엔딩',body:'6개 일반 전장을 모두 클리어하면 엘로아와 수호자 15명의 특별 엔딩이 열립니다. 엔딩·크레딧은 언제든 건너뛸 수 있으며 로비에서 다시 볼 수 있습니다. 전체 클리어 기념 업적과 칭호 보상은 업적 화면에서 각각 수령합니다.'},
  {id:'v049',type:'update',date:'2026-12-24',title:'v0.49 · 정식 진행 저장과 전용 사운드',body:'새 정식 저장 슬롯, 테스트 지급 및 충전 제거, 정식 시즌 랭킹 분리. 환경 설정에서 정식 진행을 백업하거나 초기화할 수 있습니다.'},
@@ -3714,12 +3717,12 @@ function initV035(){
 
 // Responsive landscape command deck. It reuses existing controls, never creates parallel combat logic.
 let mobileLandscape=false,mobilePanel='purchase',mobileLastTutorial='',mobileHomes=null,mobileResizePending=false;
-function mobileLandscapeFor(w,h,coarse=false){return Number.isFinite(w)&&Number.isFinite(h)&&w>h&&w<=1366&&(coarse||(w<=1050&&h<=620))}
+function mobileLandscapeFor(w,h,coarse=false){return Number.isFinite(w)&&Number.isFinite(h)&&w>h&&(coarse?w<=1800&&h<=850:w<=1050&&h<=620)}
 function mobileSetPanel(panel){
- if(!['purchase','unit','guide'].includes(panel))return false;
+ if(!['purchase','unit','guide','closed'].includes(panel))return false;
  mobilePanel=panel;$('battleLayout').dataset.mobilePanel=panel;
  for(const [id,key] of [['mobilePurchaseTab','purchase'],['mobileUnitTab','unit'],['mobileGuideTab','guide']])$(id).setAttribute('aria-pressed',String(key===panel));
- if(mobileLandscape){const active=document.querySelector?.(panel==='purchase'?'#battleLayout .deck-roster':panel==='unit'?'#battleLayout .selected-panel':'#battleLayout .deck-left');if(active)active.scrollTop=0}
+ if(mobileLandscape){const active=panel==='closed'?null:document.querySelector?.(panel==='purchase'?'#battleLayout .deck-roster':panel==='unit'?'#battleLayout .selected-panel':'#battleLayout .deck-left');if(active)active.scrollTop=0;requestAnimationFrame(mobileFitBoard)}
  return true;
 }
 function mobileFitBoard(){
@@ -3729,7 +3732,7 @@ function mobileFitBoard(){
 }
 function mobileSyncUI(){
  if(!mobileLandscape)return;
- $('mobileCancelPlace').disabled=!(placing||drag);
+ $('mobileCancelPlace').disabled=!(placing||drag);const speed=$('lfMobileSpeed');speed.textContent=state.speed+'×';speed.setAttribute('aria-label','게임 배속 '+state.speed+'배, 누르면 '+(state.speed%3+1)+'배');
  const stage=gameMode==='tutorial'?tutorialStage():null,key=stage?stage.step+':'+(stage.target||''):'';
  if(key!==mobileLastTutorial){mobileLastTutorial=key;if(stage?.target==='buyBtn')mobileSetPanel('purchase');else if(stage?.target==='upgradeBtn')mobileSetPanel('unit')}
  // Mobile guide is always present whenever Eloa is actively speaking.
@@ -3739,6 +3742,8 @@ function mobileApplyLayout(force){
  const w=typeof innerWidth==='number'?innerWidth:0,h=typeof innerHeight==='number'?innerHeight:0;
  let coarse=false;try{coarse=typeof matchMedia==='function'&&(matchMedia('(pointer: coarse)').matches||matchMedia('(hover: none)').matches&&typeof navigator!=='undefined'&&navigator.maxTouchPoints>0)}catch{}
  const next=typeof force==='boolean'?force:mobileLandscapeFor(w,h,coarse);
+ document.documentElement.classList.toggle('mobile-portrait',!next&&w<=700&&h>=w&&(coarse||w<=550));
+ if(next){const vh=window.visualViewport?.height||h;if(Number.isFinite(vh)&&vh>0)document.documentElement.style.setProperty('--lf-mobile-vh',Math.round(vh)+'px')}else document.documentElement.style.removeProperty('--lf-mobile-vh');
  if(next!==mobileLandscape){
   mobileLandscape=next;document.documentElement?.classList?.toggle('mobile-landscape',next);
   const start=$('startBtn'),guide=$('deckDialogue');
@@ -3755,12 +3760,60 @@ function mobileApplyLayout(force){
   }
   if(drag)cancelDrag('화면 방향이 바뀌어 드래그를 취소했습니다.');renderDirty=true;uiStateKey='';
  }
- if(next){mobileSyncUI();requestAnimationFrame(mobileFitBoard)}
+ lfMobile57Layout(next);if(next){mobileSyncUI();requestAnimationFrame(mobileFitBoard)}
  return next;
 }
 function mobileScheduleResize(){if(mobileResizePending)return;mobileResizePending=true;requestAnimationFrame(()=>{mobileResizePending=false;mobileApplyLayout();mobileFitBoard();alignResultMvp()})}
+
+// v0.57 mobile compact menu: original action handlers are reused; no duplicate game state.
+let lfMobile57MenuTrigger=null;
+const lfMobile57Items=[
+ ['▶','게임 시작','homePlay'],['↻','전투 이어하기','homeResume'],['▧','전장 선택','navMaps'],
+ ['◆','스킨 상점','navShop'],['◇','도감','navCollection'],['♛','업적 및 칭호','navAchievements'],
+ ['♙','개인 프로필','profileBtn'],['▥','랭킹','navRankings'],['⚔','연습장','navPractice'],
+ ['✉','공지사항','noticeBtn'],['?','게임 방법','helpBtn'],['⚙','환경 설정','settingsBtn'],
+ ['♪','소리 켜기·끄기','soundBtn'],['✧','대표 칭호','homeTitles'],['✦','엔딩 다시 보기','homeEnding']
+];
+function lfMobile57Close(restore=true){
+ const dialog=$('lfMobileMenu');if(dialog.hidden)return;
+ dialog.hidden=true;for(const id of ['lfMobileMore','lfLobbyMore'])$(id).setAttribute('aria-expanded','false');
+ if(restore&&lfMobile57MenuTrigger?.getClientRects().length)lfMobile57MenuTrigger.focus({preventScroll:true});
+ lfMobile57MenuTrigger=null;
+}
+function lfMobile57Open(trigger){
+ const grid=$('lfMobileMenuGrid');grid.replaceChildren();
+ for(const [icon,label,id] of lfMobile57Items){
+  const target=$(id);if(!target||target.hidden)continue;
+  const b=document.createElement('button');b.type='button';const span=document.createElement('span');span.setAttribute('aria-hidden','true');span.textContent=icon;
+  b.append(span,document.createTextNode(id==='soundBtn'?(save.muted?'소리 켜기':'소리 끄기'):label));
+  b.onclick=()=>{lfMobile57Close(false);target.click()};grid.append(b);
+ }
+ lfMobile57MenuTrigger=trigger;$('lfMobileMenu').hidden=false;trigger.setAttribute('aria-expanded','true');$('lfMobileMenuClose').focus({preventScroll:true});
+}
+function lfMobile57Layout(landscape){
+ const slot=$('lfMobileMapActions'),home=document.querySelector('#mapMenu .menu-detail-end');
+ if(landscape&&slot.hidden){for(const id of ['menuStart','menuBack','menuHome'])slot.append($(id));slot.hidden=false}
+ else if(!landscape&&!slot.hidden){for(const id of ['menuStart','menuBack','menuHome'])home.append($(id));slot.hidden=true}
+ if(!landscape&&!document.documentElement.classList.contains('mobile-portrait'))lfMobile57Close(false);
+}
+function lfMobile57Init(){
+ for(const id of ['lfMobileMore','lfLobbyMore'])$(id).onclick=()=>lfMobile57Open($(id));
+ $('lfMobileMenuClose').onclick=()=>lfMobile57Close();
+ $('lfMobileMenu').addEventListener('click',e=>{if(e.target===$('lfMobileMenu'))lfMobile57Close()});
+ $('lfMobileHome').onclick=()=>$('navHome').click();
+ $('lfMobileBack').onclick=()=>{$('navBack').hidden?$('navHome').click():$('navBack').click()};
+ $('lfMobileSpeed').onclick=()=>{const next=state.speed%3+1;document.querySelector('.speedgroup button[data-speed="'+next+'"]').click()};
+ window.addEventListener('popstate',()=>lfMobile57Close(false));
+ document.addEventListener('keydown',e=>{
+  if($('lfMobileMenu').hidden)return;
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();lfMobile57Close()}
+  else if(e.key==='Tab'){const all=[...$('lfMobileMenuCard').querySelectorAll('button:not([hidden]):not(:disabled)')];if(!all.length)return;const first=all[0],last=all[all.length-1];if(e.shiftKey&&document.activeElement===first){e.preventDefault();last.focus()}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first.focus()}}
+ },true);
+}
+
 function initMobileLayout(){
- $('mobilePurchaseTab').onclick=()=>mobileSetPanel('purchase');$('mobileUnitTab').onclick=()=>mobileSetPanel('unit');$('mobileGuideTab').onclick=()=>mobileSetPanel('guide');
+ $('mobilePurchaseTab').onclick=()=>mobileSetPanel(mobilePanel==='purchase'?'closed':'purchase');$('mobileUnitTab').onclick=()=>mobileSetPanel(mobilePanel==='unit'?'closed':'unit');$('mobileGuideTab').onclick=()=>mobileSetPanel(mobilePanel==='guide'?'closed':'guide');
+ lfMobile57Init();
  $('mobileCancelPlace').onclick=()=>{if(drag)cancelDrag('배치를 취소했습니다.');placing=false;pointer=null;showToast('');syncUI();renderDirty=true;mobileSyncUI()};
  window.addEventListener('resize',mobileScheduleResize);window.addEventListener('orientationchange',mobileScheduleResize);
  window.visualViewport?.addEventListener?.('resize',mobileScheduleResize);
